@@ -5,7 +5,7 @@ pages_build_output_dir = "public"
 [[d1_databases]]
 binding = "DB"
 database_name = "leaseguard-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "database_id = "da77e2b4-0954-479e-b24c-4c3c1c2facc2""
 
 # Optional: configure an R2 bucket later for lease/document uploads.
 # [[r2_buckets]]
