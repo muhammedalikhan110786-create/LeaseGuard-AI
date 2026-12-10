@@ -1,6 +1,3 @@
-LEASEGUARD AI â€” FIX PATCH (10 Dec 2026)
-======================================
-
 This patch targets the current GitHub repository:
 muhammedalikhan110786-create/LeaseGuard-AI
 
