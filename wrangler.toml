@@ -1,0 +1,13 @@
+name = "leaseguard-ai"
+compatibility_date = "2026-12-10"
+pages_build_output_dir = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "leaseguard-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Optional: configure an R2 bucket later for lease/document uploads.
+# [[r2_buckets]]
+# binding = "DOCUMENTS"
+# bucket_name = "leaseguard-documents"

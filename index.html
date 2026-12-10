@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>LeaseGuard AI — Commercial Property Operations</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="authView" class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand"><span class="brand-mark">L</span><span>LeaseGuard <b>AI</b></span></div>
+    <p class="eyebrow">COMMERCIAL PROPERTY OPERATIONS</p>
+    <h1 id="authTitle">Run your properties with confidence.</h1>
+    <p class="muted">Track leases, expenses, CAM estimates and tenant insurance in one clear workspace.</p>
+    <form id="authForm">
+      <label id="nameLabel" class="hidden">Your name<input name="name" autocomplete="name"></label>
+      <label>Email<input name="email" type="email" required autocomplete="email"></label>
+      <label>Password<input name="password" type="password" required minlength="10" autocomplete="current-password"></label>
+      <button class="primary full" id="authSubmit">Sign in</button>
+    </form>
+    <p class="switch-auth"><span id="switchText">New to LeaseGuard?</span> <button id="switchAuth" class="text-btn">Create an account</button></p>
+    <p id="authError" class="error"></p>
+    <small class="muted">Your workspace is private to your account. Use a unique password.</small>
+  </div>
+</div>
+
+<div id="appView" class="app hidden">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">L</span><span>LeaseGuard <b>AI</b></span></div>
+    <div class="workspace-label">WORKSPACE</div>
+    <nav>
+      <button class="nav active" data-page="overview">◫ <span>Overview</span></button>
+      <button class="nav" data-page="properties">⌂ <span>Properties</span></button>
+      <button class="nav" data-page="tenants">♙ <span>Tenants</span></button>
+      <button class="nav" data-page="leases">▤ <span>Leases</span></button>
+      <button class="nav" data-page="expenses">＄ <span>Expenses</span></button>
+      <button class="nav" data-page="cam">◎ <span>CAM Reconciliation</span></button>
+      <button class="nav" data-page="insurance">◇ <span>Insurance / COI</span></button>
+      <button class="nav" data-page="alerts">⚑ <span>Alerts & deadlines</span></button>
+    </nav>
+    <div class="sidebar-bottom"><div class="secure-note">● Private workspace<br><small>Data isolated by account</small></div><button id="logout" class="logout">↪ Sign out</button></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><div class="eyebrow">LEASEGUARD AI / <span id="crumb">OVERVIEW</span></div><h2 id="pageTitle">Overview</h2></div><div class="user-chip"><span class="avatar">LG</span><span id="userName">Workspace</span></div></header>
+    <section id="content" class="content"></section>
+    <footer>LeaseGuard AI · Operational estimates only · Always verify lease language before billing tenants.</footer>
+  </main>
+</div>
+<div id="modal" class="modal hidden"><div class="modal-card"><div class="modal-head"><h3 id="modalTitle">Add record</h3><button id="modalClose" class="icon-btn">✕</button></div><form id="recordForm"></form></div></div>
+<div id="toast" class="toast"></div>
+<script src="/app.js"></script>
+</body></html>
