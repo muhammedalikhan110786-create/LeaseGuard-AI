@@ -83,3 +83,10 @@ CREATE TABLE IF NOT EXISTS insurance (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_insurance_user ON insurance(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_tenants_property ON tenants(property_id);
+CREATE INDEX IF NOT EXISTS idx_leases_tenant ON leases(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_expenses_property_date ON expenses(property_id, expense_date);
+CREATE INDEX IF NOT EXISTS idx_insurance_tenant ON insurance(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_insurance_user_expiry ON insurance(user_id, expiry_date);

@@ -31,7 +31,7 @@ async function passwordHash(password, salt) {
   const bits = await crypto.subtle.deriveBits({
     name: "PBKDF2",
     salt: enc.encode(salt),
-    iterations: 180000,
+    iterations: 100000, // Cloudflare Workers PBKDF2 maximum
     hash: "SHA-256"
   }, material, 256);
 
@@ -199,6 +199,11 @@ export async function onRequest({ request, env }) {
       }
 
       const token = crypto.randomUUID() + crypto.randomUUID();
+
+      // remove this user's expired sessions so the table does not keep growing
+      await env.DB.prepare(
+        "DELETE FROM sessions WHERE user_id = ? AND expires_at <= datetime('now')"
+      ).bind(user.id).run();
 
       await env.DB.prepare(
         "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,datetime('now','+7 days'))"
@@ -415,6 +420,15 @@ export async function onRequest({ request, env }) {
         const fields = cfg.fields.filter(f => body[f] !== undefined);
 
         if (!fields.length) return bad("No fields to update.");
+
+        // linked records must belong to the signed-in user
+        for (const [f, parent] of [["property_id", "properties"], ["tenant_id", "tenants"]]) {
+          if (fields.includes(f)) {
+            const owned = await env.DB.prepare(`SELECT id FROM ${parent} WHERE id=? AND user_id=?`)
+              .bind(body[f], uid).first();
+            if (!owned) return bad("Linked record does not belong to your account.");
+          }
+        }
 
         const sql = `UPDATE ${cfg.table} SET ${fields.map(f => `${f}=?`).join(",")} WHERE id=? AND user_id=?`;
 
