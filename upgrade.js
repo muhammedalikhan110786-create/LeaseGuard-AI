@@ -34,8 +34,13 @@ tools.querySelector("button").onclick=()=>csv(key,rows);wrap.before(tools)};
 
 const baseOverview=renderOverview;
 renderOverview=async c=>{await baseOverview(c);
-c.querySelectorAll(".stat-value").forEach(el=>{const final=el.textContent,n=Number(final.replace(/[^0-9.]/g,""));if(!n)return;const t0=performance.now();
+c.querySelectorAll(".stat-value").forEach((el,i)=>{if(i===2)return;const final=el.textContent,n=Number(final.replace(/[^0-9.]/g,""));if(!n)return;const t0=performance.now();
 const step=t=>{const p=Math.min((t-t0)/800,1);el.textContent=p<1?(final.startsWith("$")?money(n*p):Math.round(n*p)):final;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)});
-const sums={};(await api("expenses")).forEach(x=>sums[x.category]=(sums[x.category]||0)+Number(x.amount));
-const list=Object.entries(sums).sort((a,b)=>b[1]-a[1]),max=list[0]?.[1]||1;
-if(list.length)c.append(mk('<div class="panel"><h3>Expenses by category</h3>'+list.map(([k,v])=>`<div class="result-row"><span>${esc(k)}</span><b>${money(v)}</b></div><div class="bar" style="width:${Math.max(0,v/max*100)}%"></div>`).join("")+'</div>'))};
+const [ex,props]=await Promise.all([api("expenses"),api("properties")]),look={properties:props,tenants:[]};
+const year=String(new Date().getUTCFullYear()),ytd={},sums={};
+ex.forEach(x=>{const cur=curOf(x,look),amt=Number(x.amount);(sums[cur]??={})[x.category]=(sums[cur]?.[x.category]||0)+amt;
+if(Number(x.recoverable)&&String(x.expense_date).startsWith(year))ytd[cur]=(ytd[cur]||0)+amt});
+const totals=Object.entries(ytd).map(([k,v])=>money(v,k));
+const card=c.querySelectorAll(".stat-value")[2];card.textContent=totals.join(" · ")||money(0,props[0]?.currency||"USD");if(totals.length>1)card.style.fontSize="18px";
+for(const [cur,group] of Object.entries(sums)){const list=Object.entries(group).sort((a,b)=>b[1]-a[1]),max=list[0][1]||1;
+c.append(mk('<div class="panel"><h3>Expenses by category · '+esc(cur)+'</h3>'+list.map(([k,v])=>`<div class="result-row"><span>${esc(k)}</span><b>${money(v,cur)}</b></div><div class="bar" style="width:${Math.max(0,v/max*100)}%"></div>`).join("")+'</div>'))}};
