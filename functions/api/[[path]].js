@@ -190,11 +190,16 @@ export async function onRequest({ request, env }) {
       const email = String(b.email || "").trim().toLowerCase();
       const password = String(b.password || "");
 
+      const key = (request.headers.get("CF-Connecting-IP") || "") + "|" + email;
+      const fails = await env.DB.prepare("SELECT COUNT(*) n FROM login_attempts WHERE key=? AND at>datetime('now','-15 minutes')").bind(key).first();
+      if (fails.n >= 8) return bad("Too many attempts. Try again in 15 minutes.", 429);
+
       const user = await env.DB.prepare(
         "SELECT * FROM users WHERE email = ?"
       ).bind(email).first();
 
       if (!user || !(await verifyPassword(password, user.password_hash))) {
+        await env.DB.prepare("INSERT INTO login_attempts(key) VALUES(?)").bind(key).run();
         return bad("Email or password is incorrect.", 401);
       }
 
@@ -248,6 +253,18 @@ export async function onRequest({ request, env }) {
 
     const uid = user.id;
     const body = await parse(request);
+
+    if (path === "auth/password" && method === "POST") {
+      const next = String(body.next || "");
+      if (next.length < 10 || next.length > 128) return bad("New password must be 10–128 characters.");
+      const row = await env.DB.prepare("SELECT password_hash FROM users WHERE id=?").bind(uid).first();
+      if (!(await verifyPassword(String(body.current || ""), row.password_hash))) return bad("Current password is incorrect.");
+      await env.DB.batch([
+        env.DB.prepare("UPDATE users SET password_hash=? WHERE id=?").bind(await passwordHash(next, id().replaceAll("-", "")), uid),
+        env.DB.prepare("DELETE FROM sessions WHERE user_id=? AND token_hash<>?").bind(uid, await sha(cookieToken(request)))
+      ]);
+      return json({ ok: true });
+    }
 
     const tables = {
       properties: {

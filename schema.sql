@@ -90,3 +90,5 @@ CREATE INDEX IF NOT EXISTS idx_leases_tenant ON leases(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_property_date ON expenses(property_id, expense_date);
 CREATE INDEX IF NOT EXISTS idx_insurance_tenant ON insurance(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_insurance_user_expiry ON insurance(user_id, expiry_date);
+
+CREATE TABLE IF NOT EXISTS login_attempts (key TEXT NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
