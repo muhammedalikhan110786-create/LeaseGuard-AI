@@ -200,6 +200,7 @@ export async function onRequest({ request, env }) {
 
       if (!user || !(await verifyPassword(password, user.password_hash))) {
         await env.DB.prepare("INSERT INTO login_attempts(key) VALUES(?)").bind(key).run();
+        await env.DB.prepare("DELETE FROM login_attempts WHERE at<datetime('now','-1 day')").run();
         return bad("Email or password is incorrect.", 401);
       }
 

@@ -25,3 +25,6 @@ body.dark :is(.topbar,.modal-card,.auth-card,input,select,textarea,.btn,th,.icon
 body.dark :is(td,label,.user-chip){color:#c3cde0}body.dark td,body.dark th{border-color:var(--line)}body.dark .callout{background:#102a33;color:#b5d8df}
 @media(max-width:650px){.topbar{position:static}.sidebar-bottom{display:block;position:static}.secure-note{display:none}.logout{padding:6px 8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.auth-wrap{align-content:center;gap:22px}.seo{width:min(440px,100%);color:#dbe4f3}.seo a{color:#8fe3ee}.links a{margin-right:12px}
+header.site,footer.site{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding:18px 24px;border-bottom:1px solid var(--line);background:var(--card)}header.site a,footer.site a{color:inherit;text-decoration:none;margin-right:12px}
+.doc{max-width:760px;margin:auto;padding:30px 22px;font-size:16px;line-height:1.7;animation:rise .4s ease both}.doc a{color:var(--blue)}.doc a.primary{color:#fff;display:inline-block;text-decoration:none}
