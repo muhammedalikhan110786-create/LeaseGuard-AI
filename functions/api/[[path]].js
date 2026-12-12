@@ -4,6 +4,7 @@ const json = (data, status = 200, extraHeaders = {}) =>
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
       ...extraHeaders
     }
   });
@@ -38,10 +39,17 @@ async function passwordHash(password, salt) {
   return `${salt}:${hex(bits)}`;
 }
 
+function safeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 async function verifyPassword(password, stored) {
   if (!stored || !stored.includes(":")) return false;
   const [salt] = stored.split(":");
-  return (await passwordHash(password, salt)) === stored;
+  return safeEqual(await passwordHash(password, salt), stored);
 }
 
 function cookieToken(req) {
@@ -80,6 +88,84 @@ const parse = async req => {
 };
 
 const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+
+// ---------- input validation ----------
+const S = (max, req = false, def = "") => ({ k: "s", max, req, def });
+const N = (min, max, o = {}) => ({ k: "n", min, max, ...o });
+const D = (req = false) => ({ k: "d", req });
+const E = (list, def) => ({ k: "e", list, def });
+const SPEC = {
+  properties: { name: S(200, true), address: S(300), property_type: S(50, false, "Retail"), rentable_area: N(0, 1e9), currency: { k: "c" } },
+  tenants: { property_id: S(64, true), name: S(200, true), unit: S(50), email: { k: "m" }, phone: S(50), rentable_area: N(0, 1e9), status: E(["Active", "Vacant", "Former"], "Active") },
+  leases: { tenant_id: S(64, true), start_date: D(true), end_date: D(true), base_rent: N(0, 1e12), cam_share_pct: N(0, 100), cam_cap: N(0, 1e12), cam_exclusions: S(2000), renewal_notice_days: N(0, 3650, { int: true, zeroDefault: 180 }), notes: S(2000) },
+  expenses: { property_id: S(64, true), category: S(100, true), description: S(500, true), amount: N(-1e12, 1e12, { req: true }), expense_date: D(true), recoverable: { k: "b" } },
+  insurance: { tenant_id: S(64, true), policy_name: S(200, false, "Certificate of Insurance"), insurer: S(200), coverage_amount: N(0, 1e12), expiry_date: D(true), status: E(["Pending", "Verified", "Rejected", "Expired"], "Pending"), notes: S(2000) }
+};
+
+function checkField(name, r, v) {
+  const blank = v === undefined || v === null || v === "";
+  switch (r.k) {
+    case "s": {
+      const s = blank ? "" : String(v).trim();
+      if (!s) return r.req ? { error: `${name} is required.` } : { value: r.def };
+      if (s.length > r.max) return { error: `${name} is too long (max ${r.max} characters).` };
+      return { value: s };
+    }
+    case "m": {
+      const s = blank ? "" : String(v).trim();
+      if (!s) return { value: "" };
+      if (s.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return { error: "Enter a valid email address." };
+      return { value: s };
+    }
+    case "n": {
+      if (blank) return r.req ? { error: `${name} is required.` } : { value: r.zeroDefault ?? 0 };
+      const x = Number(v);
+      if (!Number.isFinite(x) || x < r.min || x > r.max || (r.int && !Number.isInteger(x))) {
+        return { error: `${name} must be a valid${r.int ? " whole" : ""} number between ${r.min} and ${r.max}.` };
+      }
+      return { value: r.zeroDefault && x <= 0 ? r.zeroDefault : x };
+    }
+    case "d": {
+      const s = blank ? "" : String(v).trim();
+      if (!s) return r.req ? { error: `${name} is required.` } : { value: "" };
+      const dt = new Date(s + "T00:00:00Z");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== s) {
+        return { error: `${name} must be a valid date (YYYY-MM-DD).` };
+      }
+      return { value: s };
+    }
+    case "b": {
+      if (blank) return { value: 1 };
+      if (v === 1 || v === "1" || v === true) return { value: 1 };
+      if (v === 0 || v === "0" || v === false) return { value: 0 };
+      return { error: `${name} must be yes or no.` };
+    }
+    case "e": {
+      const s = blank ? r.def : String(v);
+      return r.list.includes(s) ? { value: s } : { error: `${name} must be one of: ${r.list.join(", ")}.` };
+    }
+    case "c": {
+      const s = blank ? "USD" : String(v).trim().toUpperCase();
+      return /^[A-Z]{3}$/.test(s) ? { value: s } : { error: "Currency must be a 3-letter code such as USD." };
+    }
+  }
+  return { error: `${name} is invalid.` };
+}
+
+function cleanRecord(resource, body, partial) {
+  const data = {};
+  for (const [name, rule] of Object.entries(SPEC[resource])) {
+    if (partial && body[name] === undefined) continue;
+    const r = checkField(name, rule, body[name]);
+    if (r.error) return { error: r.error };
+    data[name] = r.value;
+  }
+  if (data.start_date && data.end_date && data.end_date < data.start_date) {
+    return { error: "Lease end date must be on or after the start date." };
+  }
+  return { data };
+}
+// ---------- end validation ----------
 
 export async function onRequest({ request, env }) {
   try {
@@ -122,6 +208,13 @@ export async function onRequest({ request, env }) {
 
     // USER REGISTRATION
     if (path === "auth/register" && method === "POST") {
+      // limit sign-ups per IP: 10 attempts per hour
+      const regKey = "reg|" + (request.headers.get("CF-Connecting-IP") || "");
+      const regCount = await env.DB.prepare(
+        "SELECT COUNT(*) n FROM login_attempts WHERE key=? AND at>datetime('now','-1 hour')"
+      ).bind(regKey).first();
+      if (regCount.n >= 10) return bad("Too many sign-up attempts. Try again later.", 429);
+      await env.DB.prepare("INSERT INTO login_attempts(key) VALUES(?)").bind(regKey).run();
       const b = await parse(request);
 
       const name = String(b.name || "").trim();
@@ -318,9 +411,10 @@ export async function onRequest({ request, env }) {
     if (path === "cam/preview" && method === "POST") {
       const propertyId = String(body.property_id || "");
       const year = String(body.year || new Date().getFullYear());
+      if (!/^\d{4}$/.test(year)) return bad("Enter a valid 4-digit year.");
 
       const prop = await env.DB.prepare(
-        "SELECT id,name FROM properties WHERE id=? AND user_id=?"
+        "SELECT id,name,rentable_area FROM properties WHERE id=? AND user_id=?"
       ).bind(propertyId, uid).first();
 
       if (!prop) return bad("Property not found.", 404);
@@ -330,17 +424,20 @@ export async function onRequest({ request, env }) {
       ).bind(uid, propertyId, year).first();
 
       const tenants = await env.DB.prepare(
-        "SELECT t.id,t.name,t.unit,t.rentable_area,COALESCE(l.cam_share_pct,0) cam_share_pct,COALESCE(l.cam_cap,0) cam_cap FROM tenants t LEFT JOIN leases l ON l.tenant_id=t.id AND l.user_id=t.user_id WHERE t.user_id=? AND t.property_id=? AND t.status='Active'"
-      ).bind(uid, propertyId).all();
+        "SELECT t.id,t.name,t.unit,t.rentable_area,COALESCE(l.cam_share_pct,0) cam_share_pct,COALESCE(l.cam_cap,0) cam_cap FROM tenants t LEFT JOIN leases l ON l.id=(SELECT l2.id FROM leases l2 WHERE l2.tenant_id=t.id AND l2.user_id=t.user_id ORDER BY (l2.start_date<=? AND l2.end_date>=?) DESC, l2.end_date DESC LIMIT 1) WHERE t.user_id=? AND t.property_id=? AND t.status='Active'"
+      ).bind(`${year}-12-31`, `${year}-01-01`, uid, propertyId).all();
 
       const totalArea = tenants.results.reduce(
         (s, x) => s + num(x.rentable_area), 0
       );
 
+      // share denominator: the whole property, so vacant space is not charged to tenants
+      const denom = num(prop.rentable_area) > 0 ? num(prop.rentable_area) : totalArea;
+
       const rows = tenants.results.map(t => {
         const share = t.cam_share_pct > 0
           ? t.cam_share_pct / 100
-          : (totalArea ? num(t.rentable_area) / totalArea : 0);
+          : (denom ? num(t.rentable_area) / denom : 0);
 
         const gross = num(expense.total) * share;
         const capped = t.cam_cap > 0 ? Math.min(gross, t.cam_cap) : gross;
@@ -361,7 +458,7 @@ export async function onRequest({ request, env }) {
         year,
         totalRecoverableExpenses: num(expense.total),
         tenantCount: rows.length,
-        allocationMethod: "Lease CAM share when provided; otherwise rentable-area pro rata",
+        allocationMethod: "Lease CAM share when provided; otherwise tenant area divided by total property rentable area (vacant space is not charged to tenants)",
         rows,
         note: "Planning estimate only. Verify lease-specific exclusions, caps, base years, gross-ups and prior payments before billing."
       });
@@ -389,6 +486,10 @@ export async function onRequest({ request, env }) {
       }
 
       if (method === "POST") {
+        const cleaned = cleanRecord(resource, body, false);
+        if (cleaned.error) return bad(cleaned.error);
+        Object.assign(body, cleaned.data);
+
         for (const f of cfg.required) {
           if (body[f] === undefined || body[f] === "") {
             return bad(`${f} is required.`);
@@ -435,6 +536,10 @@ export async function onRequest({ request, env }) {
       }
 
       if (method === "PUT" && recordId) {
+        const cleaned = cleanRecord(resource, body, true);
+        if (cleaned.error) return bad(cleaned.error);
+        Object.assign(body, cleaned.data);
+
         const fields = cfg.fields.filter(f => body[f] !== undefined);
 
         if (!fields.length) return bad("No fields to update.");
